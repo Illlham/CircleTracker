@@ -16,6 +16,10 @@ class LaporanController extends Controller
      */
     public function store(Request $request, Komunitas $komunitas)
     {
+        if (Auth::user()->isAdminDi($komunitas)) {
+            abort(403, 'Pengurus tidak dapat mengirim laporan. Tindak lanjuti laporan anggota lewat menu Kelola Komunitas.');
+        }
+        
         $validated = $request->validate([
             'judul_laporan'     => ['required', 'string', 'max:255'],
             'deskripsi_masalah' => ['required', 'string', 'max:2000'],

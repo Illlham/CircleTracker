@@ -4,11 +4,17 @@ namespace App\Models;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 
-class User extends Authenticatable
+
+
+
+
+class User extends Authenticatable implements MustVerifyEmail
 {
     use Notifiable;
 
+  
     protected $table = 'users';
     protected $primaryKey = 'user_id';
 
@@ -33,7 +39,9 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'password' => 'hashed',
+            'password'          => 'hashed',
+            'email_verified_at' => 'datetime',
+            'no_wa_verified_at' => 'datetime',
         ];
     }
 

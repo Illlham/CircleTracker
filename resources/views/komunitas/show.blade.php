@@ -2,6 +2,10 @@
 @section('title', $komunitas->nama_komunitas)
 
 @section('content')
+@php
+    $adalahPengurus = $keanggotaan && $keanggotaan->role === 'admin';
+@endphp
+
 <div class="mb-4 flex items-center justify-between gap-2">
     <a href="{{ route('beranda') }}" class="inline-flex items-center gap-1 text-xs sm:text-sm text-slate-500 hover:text-indigo-600">
         ← Semua Komunitas
@@ -47,12 +51,22 @@
     </div>
 
     <div class="flex flex-wrap gap-2">
+        @unless($adalahPengurus)
+            <button type="button" onclick="document.getElementById('modal_laporan').classList.remove('hidden')"
+                    class="inline-flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition">
+                Laporkan Masalah
+            </button>
+        @endunless
         @if($keanggotaan && $keanggotaan->role === 'admin')
             <a href="{{ route('komunitas.kelola', $komunitas) }}"
                class="inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-sm transition">
                 Kelola Komunitas
             </a>
         @endif
+        <a href="{{ route('barang.saya', $komunitas) }}"
+           class="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-sm transition">
+            Barang Saya
+        </a>
         <a href="{{ route('barang.create', $komunitas) }}"
            class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-sm transition">
             + Tambah Barang
@@ -67,6 +81,21 @@
         </button>
     </div>
 </div>
+
+@php
+    $barangMenunggu = (int) ($ringkasanBarangSaya['pending'] ?? 0);
+    $barangDitolak = (int) ($ringkasanBarangSaya['ditolak'] ?? 0);
+@endphp
+@if($barangMenunggu + $barangDitolak > 0)
+    <a href="{{ route('barang.saya', $komunitas) }}"
+       class="mb-5 flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 hover:bg-amber-100 transition">
+        <span class="text-xs sm:text-sm text-amber-900">
+            @if($barangMenunggu > 0) <strong>{{ $barangMenunggu }} barang</strong> Anda menunggu persetujuan. @endif
+            @if($barangDitolak > 0) <strong>{{ $barangDitolak }} barang</strong> ditolak dan perlu diperbaiki. @endif
+        </span>
+        <span class="text-xs font-semibold text-amber-800 shrink-0">Buka Barang Saya →</span>
+    </a>
+@endif
 
 <!-- Pencarian & Filter Ketersediaan -->
 <form action="{{ route('komunitas.show', $komunitas) }}" method="GET" class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm mb-6 space-y-3">
@@ -104,10 +133,6 @@
         <a href="{{ route('komunitas.show', array_merge([$komunitas], array_filter(['q' => $qParam, 'status' => 'dipinjam', 'milik_saya' => $milikSaya ? 1 : null]))) }}"
            class="px-3 py-1.5 rounded-full font-medium transition {{ $activeStatus === 'dipinjam' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
             Habis / Dipinjam
-        </a>
-        <a href="{{ route('komunitas.show', array_merge([$komunitas], array_filter(['q' => $qParam, 'status' => $activeStatus ?: null, 'milik_saya' => $milikSaya ? null : 1]))) }}"
-           class="px-3 py-1.5 rounded-full font-medium transition {{ $milikSaya ? 'bg-indigo-100 text-indigo-700 ring-1 ring-indigo-300' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
-            Barang Saya
         </a>
     </div>
 </form>
@@ -151,12 +176,13 @@
                             {{ $barang->nama_barang }}
                         </a>
 
-                        <p class="text-xs text-slate-500 mt-1">
-                            Pemilik:
-                            <span class="font-medium text-slate-700">
-                                {{ $isOwner ? 'Anda' : ($barang->pemilik->nama_lengkap ?? '-') }}
-                            </span>
-                        </p>
+                        @if($isOwner)
+                            <span class="inline-block mt-1 text-[11px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full">Milik Anda</span>
+                        @else
+                            <p class="text-xs text-slate-500 mt-1">
+                                Pemilik: <span class="font-medium text-slate-700">{{ $barang->pemilik->nama_lengkap ?? '-' }}</span>
+                            </p>
+                        @endif
 
                         @if($barang->deskripsi)
                             <p class="text-xs text-slate-600 mt-2 line-clamp-2">{{ $barang->deskripsi }}</p>
@@ -174,7 +200,7 @@
                 </div>
 
                 <div class="px-4 pb-4 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                    @if($isTersedia)
+                    @if(!$isOwner && $isTersedia)
                         <a href="{{ route('transaksi.create', [$komunitas, $barang]) }}"
                            class="flex-1 text-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 px-3 rounded-xl text-xs transition">
                             Pinjam
@@ -182,81 +208,20 @@
                     @endif
 
                     <a href="{{ route('barang.show', [$komunitas, $barang]) }}"
-                       class="{{ $isTersedia ? '' : 'flex-1' }} text-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2 px-3 rounded-xl text-xs transition">
+                       class="{{ (!$isOwner && $isTersedia) ? '' : 'flex-1' }} text-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2 px-3 rounded-xl text-xs transition">
                         Detail
                     </a>
 
                     @if($isOwner)
-                        <a href="{{ route('barang.edit', [$komunitas, $barang]) }}"
+                        <a href="{{ route('barang.saya', $komunitas) }}"
                            class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium py-2 px-3 rounded-xl text-xs transition">
-                            Edit
+                            Kelola
                         </a>
-
-                        @if($isTersedia)
-                            <form action="{{ route('barang.destroy', [$komunitas, $barang]) }}" method="POST"
-                                  onsubmit="return confirm('Hapus barang {{ $barang->nama_barang }} dari katalog?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit"
-                                        class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium py-2 px-3 rounded-xl text-xs transition">
-                                    Hapus
-                                </button>
-                            </form>
-                        @endif
                     @endif
                 </div>
             </article>
         @endforeach
     </div>
-@endif
-
-<!-- Daftar Barang yang Diajukan Pemilik (Pending / Disetujui / Ditolak) -->
-@if($barangPengajuanSaya->isNotEmpty())
-    <section class="mt-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <h2 class="text-base font-bold text-slate-800 mb-1">Barang yang Anda Ajukan ({{ $barangPengajuanSaya->count() }})</h2>
-        <p class="text-xs text-slate-500 mb-4">Pantau status persetujuan barang milik Anda di komunitas ini.</p>
-
-        <div class="divide-y divide-slate-100">
-            @foreach($barangPengajuanSaya as $itemSaya)
-                @php
-                    $badgeStatus = match ($itemSaya->status_persetujuan) {
-                        'disetujui' => 'bg-emerald-100 text-emerald-800',
-                        'ditolak'   => 'bg-rose-100 text-rose-700',
-                        default     => 'bg-amber-100 text-amber-800',
-                    };
-                    $labelStatus = match ($itemSaya->status_persetujuan) {
-                        'disetujui' => 'Disetujui (Tampil di Katalog)',
-                        'ditolak'   => 'Ditolak',
-                        default     => 'Menunggu Persetujuan',
-                    };
-                @endphp
-                <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <img src="{{ asset('storage/' . $itemSaya->foto_barang) }}" alt="{{ $itemSaya->nama_barang }}"
-                             class="w-12 h-12 object-cover rounded-xl border border-slate-200 shrink-0">
-                        <div class="min-w-0">
-                            <a href="{{ route('barang.show', [$komunitas, $itemSaya]) }}" class="font-semibold text-sm text-slate-800 hover:text-indigo-600 truncate block">
-                                {{ $itemSaya->nama_barang }}
-                            </a>
-                            @if($itemSaya->status_persetujuan === 'ditolak' && $itemSaya->catatan_admin)
-                                <p class="text-xs text-rose-600 mt-0.5">Catatan: {{ $itemSaya->catatan_admin }}</p>
-                            @endif
-                        </div>
-                    </div>
-
-                    <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ $badgeStatus }}">
-                            {{ $labelStatus }}
-                        </span>
-                        <a href="{{ route('barang.edit', [$komunitas, $itemSaya]) }}"
-                           class="text-xs font-medium text-indigo-600 hover:underline">
-                            Edit
-                        </a>
-                    </div>
-                </div>
-            @endforeach
-        </div>
-    </section>
 @endif
 
 <!-- Riwayat Laporan Saya -->
@@ -284,6 +249,7 @@
     </section>
 @endif
 
+@unless($adalahPengurus)
 <!-- Modal Laporkan Masalah -->
 <div id="modal_laporan" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 p-5 sm:p-6 max-h-[90vh] overflow-y-auto">
@@ -359,4 +325,5 @@
         </form>
     </div>
 </div>
+@endunless
 @endsection

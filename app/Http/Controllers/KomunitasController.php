@@ -192,10 +192,12 @@ class KomunitasController extends Controller
 
         $barangKomunitas = Barang::untukKatalog($komunitas->komunitas_id, $filters, $user->user_id)->get();
 
-        $barangPengajuanSaya = Barang::where('komunitas_id', $komunitas->komunitas_id)
+        // Ringkasan saja; daftar lengkap barang milik pengguna ada di halaman "Barang Saya"
+        $ringkasanBarangSaya = Barang::where('komunitas_id', $komunitas->komunitas_id)
             ->where('pemilik_id', $user->user_id)
-            ->latest('barang_id')
-            ->get();
+            ->selectRaw('status_persetujuan, COUNT(*) AS total')
+            ->groupBy('status_persetujuan')
+            ->pluck('total', 'status_persetujuan');
 
         $anggotaKomunitas = $komunitas->anggotaAktif()
             ->orderBy('users.nama_lengkap')
@@ -216,7 +218,7 @@ class KomunitasController extends Controller
             'komunitas',
             'keanggotaan',
             'barangKomunitas',
-            'barangPengajuanSaya',
+            'ringkasanBarangSaya',
             'anggotaKomunitas',
             'semuaBarangDisetujui',
             'laporanSaya',

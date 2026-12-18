@@ -8,6 +8,9 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TransaksiController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\Request;
+
 
 Route::get('/', function () {
     return Auth::check()
@@ -18,14 +21,26 @@ Route::get('/', function () {
 // Guest Routes
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 });
 
 // Authenticated Routes
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    Route::get('/email/verifikasi', fn () => view('auth.verifikasi-email'))->name('verification.notice');
+    Route::get('/email/verifikasi/{id}/{hash}', function (EmailVerificationRequest $request) {
+    $request->fulfill();
+    return redirect()->route('beranda')->with('success', 'Email berhasil diverifikasi.');
+    })->middleware('signed')->name('verification.verify');
+
+    Route::post('/email/verifikasi/kirim-ulang', function (Request $request) {
+    $request->user()->sendEmailVerificationNotification();
+    return back()->with('success', 'Tautan verifikasi sudah dikirim ulang.');
+    })->middleware('throttle:3,1')->name('verification.send');
+
 
     // Profil & Penjamin Default
     Route::get('/profil', [ProfileController::class, 'edit'])->name('profil.edit');
@@ -39,13 +54,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/komunitas/{komunitas}/ajukan', [KomunitasController::class, 'ajukanGabung'])->name('komunitas.ajukan');
 
     // Ruang Komunitas (dapat diakses semua anggota aktif di komunitas terkait)
-    Route::middleware('role')->prefix('komunitas/{komunitas}')->group(function () {
+    Route::middleware(['verified','role'])->prefix('komunitas/{komunitas}')->group(function () {
         Route::get('/', [KomunitasController::class, 'show'])->name('komunitas.show');
         Route::post('/tawaran/terima', [KomunitasController::class, 'terimaTawaran'])->name('komunitas.tawaran.terima');
         Route::post('/tawaran/tolak', [KomunitasController::class, 'tolakTawaran'])->name('komunitas.tawaran.tolak');
 
         // Katalog Barang dalam Komunitas
         Route::get('/barang', [BarangController::class, 'index'])->name('barang.index');
+        Route::get('/barang-saya', [BarangController::class, 'saya'])->name('barang.saya');
         Route::get('/barang/tambah', [BarangController::class, 'create'])->name('barang.create');
         Route::post('/barang', [BarangController::class, 'store'])->name('barang.store');
         Route::get('/barang/{barang}', [BarangController::class, 'show'])->name('barang.show');

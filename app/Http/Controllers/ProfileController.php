@@ -60,7 +60,7 @@ class ProfileController extends Controller
 
         $user->update([
             'nama_lengkap'               => $validated['nama_lengkap'],
-            'no_wa'                      => trim($validated['no_wa']),
+            'no_wa'                      => $validated['no_wa'],
             'alamat'                     => $validated['alamat'] ? trim($validated['alamat']) : null,
             'foto_profil'                => $fotoProfilPath,
             'jenis_jaminan_default'      => $validated['jenis_jaminan_default'] ? trim($validated['jenis_jaminan_default']) : null,

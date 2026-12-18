@@ -52,7 +52,7 @@
 @else
     <div class="space-y-4">
         @foreach($transaksiList as $trx)
-            @include('transaksi._card', ['trx' => $trx, 'komunitas' => $komunitas, 'showActions' => true, 'showWaReminder' => true])
+            @include('transaksi._card', ['trx' => $trx, 'komunitas' => $komunitas, 'showActions' => true, 'showWaReminder' => true, 'isPengurus' => $keanggotaan?->role === 'admin'])
         @endforeach
     </div>
 @endif

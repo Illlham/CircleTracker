@@ -184,7 +184,7 @@
 
                     @if(!$isPendiri && !$isSelf)
                         <form action="{{ route('komunitas.anggota.keluarkan', [$komunitas, $member]) }}" method="POST"
-                              onsubmit="return confirm('Keluarkan {{ $member->nama_lengkap }} dari komunitas ini?');">
+                              data-confirm="{{ 'Keluarkan ' . $member->nama_lengkap . ' dari komunitas ini?' }}" data-confirm-label="Ya, keluarkan">
                             @csrf
                             <button type="submit"
                                     class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold px-3 py-1.5 rounded-xl text-xs transition">
@@ -273,7 +273,7 @@
 
                         @if($barang->status_barang === 'tersedia')
                             <form action="{{ route('komunitas.barang.hapus', [$komunitas, $barang]) }}" method="POST"
-                                  onsubmit="return confirm('Hapus barang {{ $barang->nama_barang }}?');">
+                                  data-confirm="{{ 'Hapus barang ' . $barang->nama_barang . '?' }}" data-confirm-label="Ya, hapus">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit"

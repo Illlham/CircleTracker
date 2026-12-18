@@ -3,8 +3,8 @@
 
 @section('content')
 <div class="max-w-xl mx-auto">
-    <a href="{{ route('komunitas.show', $komunitas) }}" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-600 mb-4">
-        ← Kembali ke Katalog
+    <a href="{{ route('barang.saya', $komunitas) }}" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-600 mb-4">
+        ← Kembali ke Barang Saya
     </a>
 
     <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
@@ -48,7 +48,7 @@
             </div>
 
             <div class="pt-2 flex flex-col-reverse sm:flex-row gap-2.5">
-                <a href="{{ route('komunitas.show', $komunitas) }}"
+                <a href="{{ route('barang.saya', $komunitas) }}"
                    class="w-full sm:w-auto text-center px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">
                     Batal
                 </a>

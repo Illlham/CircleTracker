@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Support\NomorWa;
+
 
 class AuthController extends Controller
 {
@@ -46,11 +48,13 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
+        $request->merge(['no_wa' => NomorWa::normalisasi($request->input('no_wa')) ?? $request->input('no_wa')]);
+
         $validated = $request->validate([
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'email'        => ['required', 'email', 'max:255', 'unique:users,email'],
-            'no_wa'        => ['required', 'string', 'max:20'],
-            'password'     => ['required', 'string', 'min:6', 'confirmed'],
+            'no_wa'        => ['required', 'string', 'regex:/^628\d{8,11}$/'],
+            'password'     => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
         $user = User::create([
@@ -60,6 +64,8 @@ class AuthController extends Controller
             'password'     => $validated['password'],
             'status_akun'  => 'aktif',
         ]);
+
+        event(new \Illuminate\Auth\Events\Registered($user));
 
         Auth::login($user);
 

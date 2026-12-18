@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
+use App\Support\NomorWa;
 
 class TransaksiController extends Controller
 {
@@ -60,20 +61,36 @@ class TransaksiController extends Controller
             }
         }
 
-        $barangTersedia = Barang::with('pemilik')
+        // Dua alur terpisah:
+        //  - 'pinjam' : saya meminjam barang milik orang lain (barang milik sendiri tidak ditawarkan)
+        //  - 'catat'  : saya pemilik barang dan mencatat peminjaman oleh orang lain (rekan / pihak luar)
+        $mode = ($barang && (int) $barang->pemilik_id === (int) $user->user_id) ? 'catat' : 'pinjam';
+        $isPengurus = $user->isAdminDi($komunitas);
+
+        $barangQuery = Barang::with('pemilik')
             ->where('komunitas_id', $komunitas->komunitas_id)
             ->where('status_persetujuan', 'disetujui')
-            ->where('status_barang', 'tersedia')
-            ->orderBy('nama_barang')
-            ->get();
+            ->where('status_barang', 'tersedia');
+
+        $barangQuery = $mode === 'catat'
+            ? $barangQuery->where('pemilik_id', $user->user_id)
+            : $barangQuery->where('pemilik_id', '!=', $user->user_id);
+
+        $barangTersedia = $barangQuery->orderBy('nama_barang')->get();
 
         $anggotaKomunitas = $komunitas->anggotaAktif()
             ->orderBy('users.nama_lengkap')
             ->get();
 
-        $bisaCatatLuar = $barang
-            ? ((int) $barang->pemilik_id === (int) $user->user_id || $user->isAdminDi($komunitas))
-            : ($barangTersedia->contains(fn($b) => (int) $b->pemilik_id === (int) $user->user_id) || $user->isAdminDi($komunitas));
+        $bisaCatatLuar = $mode === 'catat' || $isPengurus;
+
+        if ($mode === 'catat') {
+            // Pemilik tidak meminjam barangnya sendiri: pilihan peminjam hanya rekan lain
+            $anggotaKomunitas = $anggotaKomunitas->where('user_id', '!=', $user->user_id)->values();
+        } elseif (!$bisaCatatLuar) {
+            // Anggota biasa hanya boleh meminjam atas namanya sendiri
+            $anggotaKomunitas = $anggotaKomunitas->where('user_id', $user->user_id)->values();
+        }
 
         return view('transaksi.create', [
             'user'             => $user,
@@ -83,6 +100,7 @@ class TransaksiController extends Controller
             'anggotaKomunitas' => $anggotaKomunitas,
             'profilLengkap'    => $user->hasProfilPenjaminLengkap(),
             'bisaCatatLuar'    => $bisaCatatLuar,
+            'mode'             => $mode,
         ]);
     }
 
@@ -133,6 +151,14 @@ class TransaksiController extends Controller
         if ($validated['tipe_peminjam'] === 'anggota') {
             $targetPeminjamId = $validated['peminjam_id'] ?: $user->user_id;
 
+            if (
+                (int) $targetPeminjamId !== (int) $user->user_id
+                && (int) $targetBarang->pemilik_id !== (int) $user->user_id
+                && !$user->isAdminDi($komunitas)
+            ) {
+                abort(403, 'Hanya pemilik barang atau pengelola komunitas yang dapat mencatat peminjaman atas nama anggota lain.');
+            }
+
             $keanggotaanPeminjam = KomunitasUser::with('user')
                 ->where('komunitas_id', $komunitas->komunitas_id)
                 ->where('user_id', $targetPeminjamId)
@@ -147,6 +173,12 @@ class TransaksiController extends Controller
             }
 
             $peminjamUser = $keanggotaanPeminjam->user;
+
+            if ((int) $peminjamUser->user_id === (int) $targetBarang->pemilik_id) {
+                return back()->withInput()->withErrors([
+                    'barang_id' => 'Barang milik sendiri tidak dapat dipinjam. Gunakan "Catat Peminjam" untuk mencatat peminjaman oleh orang lain.',
+                ]);
+            }
         } else {
             if ((int) $targetBarang->pemilik_id !== (int) $user->user_id && !$user->isAdminDi($komunitas)) {
                 abort(403, 'Hanya pemilik barang atau pengelola komunitas yang dapat mencatat peminjam pihak luar.');
@@ -164,6 +196,9 @@ class TransaksiController extends Controller
             ]);
         }
 
+        // Jika pemilik sendiri yang mencatat, keputusannya sudah jelas: langsung berstatus disetujui
+        $pemilikMencatat = (int) $targetBarang->pemilik_id === (int) $user->user_id;
+
         $fotoJaminanPath = null;
         $copiedProfileFoto = false;
 
@@ -177,6 +212,7 @@ class TransaksiController extends Controller
                 $namaLuar,
                 $noWaLuar,
                 $hasUploadedFoto,
+                $pemilikMencatat,
                 &$fotoJaminanPath,
                 &$copiedProfileFoto
             ) {
@@ -189,6 +225,11 @@ class TransaksiController extends Controller
                 }
 
                 if ($barang->status_barang !== 'tersedia') {
+                    throw new \RuntimeException('BARANG_TIDAK_TERSEDIA');
+                }
+
+                if ($pemilikMencatat && Transaksi::where('barang_id', $barang->barang_id)
+                        ->whereIn('status_transaksi', ['disetujui', 'diterima'])->exists()) {
                     throw new \RuntimeException('BARANG_TIDAK_TERSEDIA');
                 }
 
@@ -242,7 +283,7 @@ class TransaksiController extends Controller
                     'tanggal_pinjam'     => $validated['tanggal_pinjam'],
                     'estimasi_kembali'   => $validated['estimasi_kembali'],
                     'tanggal_kembali'    => null,
-                    'status_transaksi'   => 'diajukan',
+                    'status_transaksi'   => $pemilikMencatat ? 'disetujui' : 'diajukan',
                 ]);
 
                 return $barang->nama_barang;
@@ -265,8 +306,11 @@ class TransaksiController extends Controller
             throw $e;
         }
 
-        return redirect()->route('transaksi.index', $komunitas)
-            ->with('success', 'Pengajuan peminjaman "' . $barangNama . '" berhasil dikirim. Menunggu persetujuan pemilik barang.');
+        $pesan = $pemilikMencatat
+            ? 'Peminjaman "' . $barangNama . '" dicatat dan langsung disetujui. Konfirmasi penerimaan barang setelah serah terima dilakukan.'
+            : 'Pengajuan peminjaman "' . $barangNama . '" berhasil dikirim. Menunggu persetujuan pemilik barang.';
+
+        return redirect()->route('transaksi.index', $komunitas)->with('success', $pesan);
     }
 
     /**
@@ -286,6 +330,15 @@ class TransaksiController extends Controller
 
         if ($barang->status_barang !== 'tersedia') {
             return back()->withErrors(['msg' => 'Barang sedang dipinjam oleh transaksi lain.']);
+        }
+
+        $adaBerjalan = Transaksi::where('barang_id', $barang->barang_id)
+            ->where('transaksi_id', '!=', $transaksi->transaksi_id)
+            ->whereIn('status_transaksi', ['disetujui', 'diterima'])
+            ->exists();
+
+        if ($adaBerjalan) {
+            return back()->withErrors(['msg' => 'Masih ada peminjaman lain yang disetujui atau sedang berjalan untuk barang ini. Selesaikan atau tolak dulu sebelum menyetujui pengajuan lain.']);
         }
 
         $transaksi->update(['status_transaksi' => 'disetujui']);

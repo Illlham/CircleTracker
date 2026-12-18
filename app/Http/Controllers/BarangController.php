@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Barang;
 use App\Models\Komunitas;
+use App\Models\Transaksi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,49 @@ class BarangController extends Controller
     public function index(Request $request, Komunitas $komunitas)
     {
         return redirect()->route('komunitas.show', array_merge([$komunitas], $request->only(['q', 'status', 'milik_saya'])));
+    }
+
+    /**
+     * Halaman "Barang Saya": semua barang milik pengguna di komunitas ini (apa pun statusnya),
+     * terpisah dari katalog umum. Di sini pemilik memantau persetujuan, peminjaman, dan mengelola barangnya.
+     */
+    public function saya(Request $request, Komunitas $komunitas)
+    {
+        $user = Auth::user();
+        $filter = (string) $request->query('status', '');
+
+        $semua = Barang::with(['transaksiAktif.peminjam'])
+            ->withCount(['transaksi as pengajuan_masuk_count' => fn($q) => $q->where('status_transaksi', 'diajukan')])
+            ->where('komunitas_id', $komunitas->komunitas_id)
+            ->where('pemilik_id', $user->user_id)
+            ->latest('barang_id')
+            ->get();
+
+        $hitung = [
+            'semua'     => $semua->count(),
+            'pending'   => $semua->where('status_persetujuan', 'pending')->count(),
+            'disetujui' => $semua->where('status_persetujuan', 'disetujui')->count(),
+            'ditolak'   => $semua->where('status_persetujuan', 'ditolak')->count(),
+            'dipinjam'  => $semua->where('status_persetujuan', 'disetujui')->where('status_barang', 'dipinjam')->count(),
+        ];
+
+        $barangList = match ($filter) {
+            'pending', 'disetujui', 'ditolak' => $semua->where('status_persetujuan', $filter)->values(),
+            'dipinjam'                        => $semua->where('status_persetujuan', 'disetujui')->where('status_barang', 'dipinjam')->values(),
+            default                           => $semua,
+        };
+
+        $pengajuanMasuk = (int) $semua->where('status_persetujuan', 'disetujui')->sum('pengajuan_masuk_count');
+
+        return view('barang.saya', [
+            'komunitas'      => $komunitas,
+            'user'           => $user,
+            'isPengurus'     => $user->isAdminDi($komunitas),
+            'filter'         => $filter,
+            'hitung'         => $hitung,
+            'barangList'     => $barangList,
+            'pengajuanMasuk' => $pengajuanMasuk,
+        ]);
     }
 
     /**
@@ -65,7 +109,7 @@ class BarangController extends Controller
             ? 'Barang "' . $validated['nama_barang'] . '" berhasil ditambahkan ke katalog.'
             : 'Barang "' . $validated['nama_barang'] . '" berhasil diajukan dan menunggu persetujuan pengelola komunitas.';
 
-        return redirect()->route('komunitas.show', $komunitas)->with('success', $pesan);
+        return redirect()->route('barang.saya', $komunitas)->with('success', $pesan);
     }
 
     /**
@@ -148,7 +192,7 @@ class BarangController extends Controller
             'catatan_admin'      => $catatanAdmin,
         ]);
 
-        return redirect()->route('komunitas.show', $komunitas)
+        return redirect()->route('barang.saya', $komunitas)
             ->with('success', 'Data barang "' . $barang->nama_barang . '" berhasil diperbarui.');
     }
 
@@ -172,7 +216,7 @@ class BarangController extends Controller
         $nama = $barang->nama_barang;
         $barang->delete();
 
-        return redirect()->route('komunitas.show', $komunitas)
+        return redirect()->route('barang.saya', $komunitas)
             ->with('success', 'Barang "' . $nama . '" berhasil dihapus dari katalog.');
     }
 

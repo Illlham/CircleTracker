@@ -8,9 +8,15 @@
 @endphp
 
 <div class="max-w-3xl mx-auto">
-    <a href="{{ route('komunitas.show', $komunitas) }}" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-600 mb-4">
-        ← Kembali ke Katalog
-    </a>
+    @if($isOwner)
+        <a href="{{ route('barang.saya', $komunitas) }}" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-600 mb-4">
+            ← Kembali ke Barang Saya
+        </a>
+    @else
+        <a href="{{ route('komunitas.show', $komunitas) }}" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-600 mb-4">
+            ← Kembali ke Katalog
+        </a>
+    @endif
 
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="grid md:grid-cols-2">
@@ -23,10 +29,29 @@
             <div class="p-5 sm:p-6 flex flex-col justify-between space-y-4">
                 <div>
                     <div class="flex items-center justify-between gap-2 mb-2">
-                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ $isTersedia ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
-                            {{ $isTersedia ? 'Tersedia untuk Dipinjam' : 'Sedang Dipinjam' }}
-                        </span>
+                        @if($barang->status_persetujuan === 'disetujui')
+                            <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ $isTersedia ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                {{ $isTersedia ? ($isOwner ? 'Tersedia' : 'Tersedia untuk Dipinjam') : 'Sedang Dipinjam' }}
+                            </span>
+                        @else
+                            <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ $barang->status_persetujuan === 'ditolak' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800' }}">
+                                {{ $barang->status_persetujuan === 'ditolak' ? 'Ditolak' : 'Menunggu Persetujuan' }}
+                            </span>
+                        @endif
+                        @if($isOwner)
+                            <span class="text-[11px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full">Milik Anda</span>
+                        @endif
                     </div>
+
+                    @if($barang->status_persetujuan === 'ditolak')
+                        <p class="mb-2 text-xs rounded-xl bg-rose-50 border border-rose-200 text-rose-900 px-3 py-2">
+                            Alasan penolakan: {{ $barang->catatan_admin ?: 'Tidak ada catatan dari pengurus.' }}
+                        </p>
+                    @elseif($barang->status_persetujuan === 'pending')
+                        <p class="mb-2 text-xs rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2">
+                            Belum tampil di katalog sampai disetujui pengurus.
+                        </p>
+                    @endif
 
                     <h1 class="text-xl font-bold text-slate-800">{{ $barang->nama_barang }}</h1>
                     <p class="text-xs text-slate-500 mt-1">
@@ -42,7 +67,7 @@
                     @if($isTersedia && $barang->status_persetujuan === 'disetujui')
                         <a href="{{ route('transaksi.create', [$komunitas, $barang]) }}"
                            class="flex-1 text-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition">
-                            Ajukan Pinjam Barang Ini
+                            {{ $isOwner ? 'Catat Peminjam' : 'Ajukan Pinjam Barang Ini' }}
                         </a>
                     @endif
 
@@ -53,7 +78,7 @@
                         </a>
                         @if($isTersedia)
                             <form action="{{ route('barang.destroy', [$komunitas, $barang]) }}" method="POST"
-                                  onsubmit="return confirm('Hapus barang ini dari katalog?');">
+                                  data-confirm="Hapus barang ini dari katalog?" data-confirm-label="Ya, hapus">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit"

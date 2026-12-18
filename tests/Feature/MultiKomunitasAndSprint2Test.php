@@ -169,13 +169,13 @@ class MultiKomunitasAndSprint2Test extends TestCase
         $this->actingAs($pengurus)->post(route('barang.store', $komunitas), [
             'nama_barang' => 'Proyektor Kantor',
             'foto_barang' => UploadedFile::fake()->image('proyektor.jpg'),
-        ])->assertRedirect(route('komunitas.show', $komunitas));
+        ])->assertRedirect(route('barang.saya', $komunitas));
 
         // Barang dari anggota biasa berstatus pending, belum tampil di katalog umum
         $this->actingAs($anggota)->post(route('barang.store', $komunitas), [
             'nama_barang' => 'Tripod Anggota',
             'foto_barang' => UploadedFile::fake()->image('tripod.jpg'),
-        ])->assertRedirect(route('komunitas.show', $komunitas));
+        ])->assertRedirect(route('barang.saya', $komunitas));
 
         $tripod = Barang::where('nama_barang', 'Tripod Anggota')->firstOrFail();
         $this->assertEquals('pending', $tripod->status_persetujuan);
