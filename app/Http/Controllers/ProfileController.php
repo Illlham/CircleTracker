@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\NomorWa;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -25,9 +26,13 @@ class ProfileController extends Controller
     {
         $user = Auth::user();
 
+        $request->merge([
+            'no_wa' => NomorWa::normalisasi($request->input('no_wa')) ?? $request->input('no_wa'),
+        ]);
+
         $validated = $request->validate([
             'nama_lengkap'               => ['required', 'string', 'max:255'],
-            'no_wa'                      => ['required', 'string', 'max:20'],
+            'no_wa'                      => ['required', 'string', 'regex:/^628\d{8,11}$/'],
             'alamat'                     => ['nullable', 'string', 'max:1000'],
             'foto_profil'                => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'jenis_jaminan_default'      => ['nullable', 'string', 'max:100'],
@@ -36,6 +41,7 @@ class ProfileController extends Controller
         ], [
             'nama_lengkap.required'      => 'Nama lengkap wajib diisi.',
             'no_wa.required'             => 'Nomor WhatsApp wajib diisi.',
+            'no_wa.regex'                => 'Nomor WhatsApp tidak valid. Contoh: 0812-3456-7890.',
             'foto_profil.image'          => 'Foto profil harus berupa gambar.',
             'foto_jaminan_default.image' => 'Foto jaminan default harus berupa gambar.',
         ]);

@@ -112,12 +112,19 @@ class TransaksiController extends Controller
     {
         $user = Auth::user();
 
+        // Normalkan nomor WA pihak luar; untuk peminjam anggota, kosongkan
+        $request->merge([
+            'no_wa_luar' => $request->input('tipe_peminjam') === 'luar'
+                ? (NomorWa::normalisasi($request->input('no_wa_luar')) ?? $request->input('no_wa_luar'))
+                : null,
+        ]);
+
         $validated = $request->validate([
             'barang_id'          => ['required', 'integer', 'exists:barang,barang_id'],
             'tipe_peminjam'      => ['required', 'in:anggota,luar'],
             'peminjam_id'        => ['nullable', 'integer', 'exists:users,user_id'],
             'nama_peminjam_luar' => ['required_if:tipe_peminjam,luar', 'nullable', 'string', 'max:255'],
-            'no_wa_luar'         => ['required_if:tipe_peminjam,luar', 'nullable', 'string', 'max:20'],
+            'no_wa_luar'         => ['required_if:tipe_peminjam,luar', 'nullable', 'regex:/^628\d{8,11}$/'],
             'alamat_peminjam'    => ['required', 'string', 'max:1000'],
             'tanggal_pinjam'     => ['required', 'date'],
             'estimasi_kembali'   => ['required', 'date', 'after_or_equal:tanggal_pinjam'],
@@ -128,6 +135,7 @@ class TransaksiController extends Controller
             'barang_id.required'              => 'Pilih barang yang akan dipinjam.',
             'nama_peminjam_luar.required_if'  => 'Nama peminjam pihak luar wajib diisi.',
             'no_wa_luar.required_if'          => 'Nomor WhatsApp peminjam pihak luar wajib diisi.',
+            'no_wa_luar.regex'                => 'Nomor WhatsApp peminjam pihak luar tidak valid. Contoh: 0812-3456-7890.',
             'alamat_peminjam.required'        => 'Alamat peminjam wajib diisi.',
             'tanggal_pinjam.required'         => 'Tanggal pinjam wajib diisi.',
             'estimasi_kembali.required'       => 'Estimasi tanggal kembali wajib diisi.',

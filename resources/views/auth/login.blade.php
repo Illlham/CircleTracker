@@ -33,6 +33,9 @@
                     </svg>
                 </button>
             </div>
+            <div class="text-right mt-1.5">
+                <a href="{{ route('password.request') }}" class="text-xs font-medium text-indigo-600 hover:underline">Lupa kata sandi?</a>
+            </div>
         </div>
 
         <button type="submit"
